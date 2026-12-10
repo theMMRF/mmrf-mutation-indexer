@@ -114,7 +114,10 @@ class BaseBuilder(abc.ABC):
         df = getattr(self, self.index_name)
         if self.index_name in SHARED_AUTH_RESOURCE_INDICES:
             df = df.withColumn("auth_resource_path", F.lit(SHARED_AUTH_RESOURCE))
-        elif "auth_resource_path" not in df.columns:
+        elif (
+            "auth_resource_path" not in df.columns
+            or df.where(F.col("auth_resource_path").isNull()).limit(1).count()
+        ):
             raise ValueError(f"{self.index_name} rows have no auth_resource_path")
 
         index = self.config.indices[self.index_name]
