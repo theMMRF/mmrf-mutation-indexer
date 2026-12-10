@@ -4,6 +4,7 @@ import logging
 from typing import ClassVar, Self
 
 from pyspark import sql
+from pyspark.sql import functions as F
 from pyspark.sql.types import ArrayType, BooleanType, MapType, StructType
 
 from mutation_indexer import es_utils
@@ -11,6 +12,21 @@ from mutation_indexer.builders import utils
 from mutation_indexer.constants import app, build
 
 logging.basicConfig(format=app.LOG_FORMAT)
+
+# Guppy shows a row only to accounts that can read its auth_resource_path.
+# Genomic rows get the resource every approved account can read: summary rows
+# span projects, and no embargoed project has genomic data. Case-centric rows
+# keep their project's resource, copied from the case index.
+SHARED_AUTH_RESOURCE = "/mmrf_metadata"
+SHARED_AUTH_RESOURCE_INDICES = frozenset(
+    (
+        "cnv_centric",
+        "cnv_occurrence_centric",
+        "gene_centric",
+        "ssm_centric",
+        "ssm_occurrence_centric",
+    )
+)
 
 
 def get_all_boolean_paths(mapping):
@@ -95,6 +111,15 @@ class BaseBuilder(abc.ABC):
         Responsible for loading the dataframe resulting from :func:`build`
         into a destination, usually Elasticsearch.
         """
+        df = getattr(self, self.index_name)
+        if self.index_name in SHARED_AUTH_RESOURCE_INDICES:
+            df = df.withColumn("auth_resource_path", F.lit(SHARED_AUTH_RESOURCE))
+        elif (
+            "auth_resource_path" not in df.columns
+            or df.where(F.col("auth_resource_path").isNull()).limit(1).count()
+        ):
+            raise ValueError(f"{self.index_name} rows have no auth_resource_path")
+
         index = self.config.indices[self.index_name]
         mapper = self.mappings_loader.load_mapper(build.IndexType[self.index_name.upper()])
 
@@ -107,9 +132,7 @@ class BaseBuilder(abc.ABC):
         self.log(response)
 
         self.log(f"Repartitioning {self.index_name}")
-        df = getattr(self, self.index_name).repartition(
-            self.config.df_repartition, self.id_field
-        )
+        df = df.repartition(self.config.df_repartition, self.id_field)
 
         df = cast_booleans(df, mapper.mappings)
         self.log(f"Exporting {self.index_name} index to {index}")

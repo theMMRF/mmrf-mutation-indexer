@@ -18,6 +18,7 @@ cnv:
     - consequence
     - observation
   cnv_centric:
+    - auth_resource_path
     - consequence
     - occurrence
   cnv_occurrence_centric:
@@ -35,6 +36,7 @@ gene:
     - ssm
     - cnv
   gene_centric:
+    - auth_resource_path
     - case
 observation:
   case_centric:
@@ -55,6 +57,7 @@ ssm:
     - consequence
     - observation
   ssm_centric:
+    - auth_resource_path
     - consequence
     - occurrence
   ssm_occurrence_centric:
