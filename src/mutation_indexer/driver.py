@@ -47,6 +47,15 @@ def _initialize_spark() -> Iterator[sql.SparkSession]:
         yield spark_session
 
 
+class _BulkReadClient(client.IndexClient):
+    """IndexClient omits its configured credentials on bulk document reads."""
+
+    def _post(self, *path, **kwargs):
+        if path == ("bulk/documents",):
+            kwargs.setdefault("auth", self.auth)
+        return super()._post(*path, **kwargs)
+
+
 def get_index_client(config: indexd.IndexD) -> client.IndexClient:
     """
     Builds the index client with the given configuration values.
@@ -57,9 +66,8 @@ def get_index_client(config: indexd.IndexD) -> client.IndexClient:
     Returns:
         An indexd client
     """
-    return client.IndexClient(
-        # baseurl=f"{config.host}:{config.port}",
-        baseurl=f"{config.host}",
+    return _BulkReadClient(
+        baseurl=config.host,
         auth=(config.user, config.password),
     )
 
